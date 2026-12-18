@@ -1,0 +1,1 @@
+export const CHILDREN_SERVICE = Symbol('CHILDREN_SERVICE');

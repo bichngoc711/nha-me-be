@@ -1,0 +1,345 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.4.1-alpine
+    container_name: rabbitmq
+    # Khởi động lại container khi ngừng hoạt động
+    restart: always
+    ports:
+      - 5672:5672
+      - 15672:15672
+    configs:
+      - source: rabbitmq-plugins
+        target: /etc/rabbitmq/enabled_plugins
+    volumes:
+      - rabbitmq-lib:/var/lib/rabbitmq/
+      - rabbitmq-log:/var/log/rabbitmq
+    healthcheck:
+        test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+        interval: 10s
+        timeout: 10s
+        retries: 10
+        start_period: 20s
+
+  api-gateway:
+    container_name: api-gateway
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    env_file: apps/api-gateway/api-gateway.env
+    environment:
+      SYSTEM_SERVICE_HOST: system-service
+    ports:
+      - "3000:3000"
+    depends_on:
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+
+  children-service:
+    container_name: children-service
+    build:
+      context: .
+      dockerfile: apps/children-service/Dockerfile
+    env_file: apps/children-service/children-service.env
+    environment:
+      DATABASE_HOST: database-children-service
+      SYSTEM_SERVICE_HOST: system-service
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      USERS_SERVICE_HOST: users-service
+      MEDICAL_REFERENCED_SERVICE_HOST: medical-referenced-service
+    ports:
+      - "3002:3002"
+    depends_on:
+      database-children-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  medical-referenced-service:
+    container_name: medical-referenced-service
+    build:
+      context: .
+      dockerfile: apps/medical-referenced-service/Dockerfile
+    env_file: apps/medical-referenced-service/medical-referenced-service.env
+    environment:
+      DATABASE_HOST: database-medical-referenced-service
+      SYSTEM_SERVICE_HOST: system-service
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      USERS_SERVICE_HOST: users-service
+      MEDICAL_REFERENCED_SERVICE_HOST: medical-referenced-service
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "3003:3003"
+    depends_on:
+      database-medical-referenced-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+
+  mothers-service:
+    container_name: mothers-service
+    build:
+      context: .
+      dockerfile: apps/mothers-service/Dockerfile
+    env_file: apps/mothers-service/mothers-service.env
+    environment:
+      DATABASE_HOST: database-mothers-service
+      SYSTEM_SERVICE_HOST: system-service
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      USERS_SERVICE_HOST: users-service
+      MEDICAL_REFERENCED_SERVICE_HOST: medical-referenced-service
+    ports:
+      - "3004:3004"
+    depends_on:
+      database-mothers-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      users-service:
+        condition: service_healthy
+
+  notifications-service:
+    container_name: notifications-service
+    build:
+      context: .
+      dockerfile: apps/notifications-service/Dockerfile
+    env_file: apps/notifications-service/notifications-service.env
+    environment:
+      DATABASE_HOST: database-notifications-service
+      SYSTEM_SERVICE_HOST: system-service
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      USERS_SERVICE_HOST: users-service
+      MEDICAL_REFERENCED_SERVICE_HOST: medical-referenced-service
+    ports:
+      - "3005:3005"
+    depends_on:
+      database-notifications-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  system-service:
+    container_name: system-service
+    build:
+      context: .
+      dockerfile: apps/system-service/Dockerfile
+    env_file: apps/system-service/system-service.env
+    environment:
+      DATABASE_HOST: database-system-service
+    ports:
+      - "3001:3001"
+    depends_on:
+      database-system-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const net = require('node:net'); const socket = net.connect(3001, 'system-service'); socket.on('connect', () => { socket.end(); process.exit(0); }); socket.on('error', () => process.exit(1)); setTimeout(() => process.exit(1), 2000);"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  users-service:
+    container_name: users-service
+    build:
+      context: .
+      dockerfile: apps/users-service/Dockerfile
+    env_file: apps/users-service/users-service.env
+    environment:
+      DATABASE_HOST: database-users-service
+      SYSTEM_SERVICE_HOST: system-service
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      USERS_SERVICE_HOST: users-service
+      MEDICAL_REFERENCED_SERVICE_HOST: medical-referenced-service
+    ports:
+      - "3008:3008"
+    depends_on:
+      database-users-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+      configuration-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const net = require('node:net'); const socket = net.connect(3008, 'users-service'); socket.on('connect', () => { socket.end(); process.exit(0); }); socket.on('error', () => process.exit(1)); setTimeout(() => process.exit(1), 2000);"
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
+  configuration-init:
+    image: postgres:16-alpine
+    depends_on:
+      database-system-service:
+        condition: service_healthy
+      system-service:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: wms123
+      POSTGRES_USER: postgres
+    command:
+      - sh
+      - -c
+      - |
+        psql -v ON_ERROR_STOP=1 -h database-system-service -U "$$POSTGRES_USER" -d "System service" <<'SQL'
+        INSERT INTO public.configuration ("ID", host, port, name) VALUES
+          (1, 'children-service', 3002, 'children-service'),
+          (2, 'medical-referenced-service', 3003, 'medical-referenced-service'),
+          (3, 'mothers-service', 3004, 'mothers-service'),
+          (4, 'notifications-service', 3005, 'notifications-service'),
+          (5, 'users-service', 3008, 'users-service'),
+          (6, 'social-media-service', 3007, 'social-media-service')
+        ON CONFLICT ("ID") DO UPDATE SET
+          host = EXCLUDED.host,
+          port = EXCLUDED.port,
+          name = EXCLUDED.name;
+        SQL
+
+  database-system-service:
+    image: postgres:16-alpine
+    container_name: database-system-service
+    environment:
+      POSTGRES_DB: System service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/system
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  database-users-service:
+    image: postgres:16-alpine
+    container_name: database-users-service
+    environment:
+      POSTGRES_DB: Users service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/users
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  database-notifications-service:
+    image: postgres:16-alpine
+    container_name: database-notifications-service
+    environment:
+      POSTGRES_DB: Notifications service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/notifications
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  database-children-service:
+    image: postgres:16-alpine
+    container_name: database-children-service
+    environment:
+      POSTGRES_DB: Children service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/children
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  database-mothers-service:
+    image: postgres:16-alpine
+    container_name: database-mothers-service
+    environment:
+      POSTGRES_DB: Mothers service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/mothers
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  database-medical-referenced-service:
+    image: postgres:16-alpine
+    container_name: database-medical-referenced-service
+    environment:
+      POSTGRES_DB: Medical referenced service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: wms123
+      PGDATA: /var/lib/postgresql/data/medical-referenced
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+configs:
+  rabbitmq-plugins:
+    content: "[rabbitmq_management]."
+
+volumes:
+  postgres_data:
+  rabbitmq-lib:
+    driver: local
+  rabbitmq-log:
+    driver: local

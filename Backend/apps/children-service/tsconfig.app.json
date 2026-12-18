@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "rootDir": "../..",
+    "outDir": "../../dist/apps/children-service"
+  },
+  "include": [
+    "src/**/*", 
+    "../../libs/contracts/src/children-service/child/dto", 
+    "../../libs/contracts/src/children-service/child-diary/dto", 
+    "../../libs/contracts/src/children-service/grow-up-record/dto", 
+    "../../libs/contracts/src/children-service/vaccination-record/dto",
+    "../../libs/contracts/src/children-service/child-diary/",
+  ],
+  "exclude": ["node_modules", "dist", "test", "**/*spec.ts"]
+}

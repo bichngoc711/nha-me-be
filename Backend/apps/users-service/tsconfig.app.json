@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "rootDir": "../..",
+    "outDir": "../../dist/apps/users-service"
+  },
+  "include": ["src/**/*", "src/**/**/*", "../../libs/contracts/src/users-service/scheduled-task/dto", "../../libs/contracts/src/users-service/otp/dto"],
+  "exclude": ["node_modules", "dist", "test", "**/*spec.ts"]
+}

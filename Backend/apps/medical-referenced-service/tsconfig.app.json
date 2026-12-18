@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "rootDir": "../..",
+    "outDir": "../../dist/apps/medical-referenced-service"
+  },
+  "include": ["src/**/*", "../../libs/contracts/src/medical-referenced-service/vietnamMOH-recommended-injection/dto", "../../libs/contracts/src/medical-referenced-service/who-growth-reference/dto"],
+  "exclude": ["node_modules", "dist", "test", "**/*spec.ts"]
+}

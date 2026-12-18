@@ -1,0 +1,55 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolvePackageJsonExports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "types": [
+      "vitest/globals",
+      "node",
+      "multer",
+    ],
+    "paths": {
+      "@app/contracts/*": [
+        "./libs/contracts/src/*"
+      ],
+      "@app/ultilities/*": [
+        "./libs/ultilities/src/*"
+      ]
+    },
+  },
+  "files": [],
+  "references": [
+    {
+      "path": "./apps/users-service/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/api-gateway/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/mothers-service/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/medical-referenced-service/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/children-service/tsconfig.app.json"
+    },
+    {
+      "path": "./apps/notifications-service/tsconfig.app.json"
+    }
+  ]
+}

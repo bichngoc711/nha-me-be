@@ -1,0 +1,76 @@
+name: Mother service
+
+env:
+  APP_SERVICE: mother-service
+
+on:
+  push:
+    branches: [ 'main' ]
+    paths:
+      - '.github/workflows/mother-service.yaml'
+      - 'apps/mothers-service/**'
+      - 'libs/contracts/src/mothers-service/**'
+  pull_request:
+    branches: [ 'main' ]
+    paths:
+      - '.github/workflows/mother-service.yaml'
+      - 'apps/mothers-service/**'
+      - 'libs/contracts/src/mothers-service/**'
+
+jobs:
+  Build_service:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [24.x]
+    steps:
+    - uses: actions/checkout@v4
+    
+    # Build app
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+        
+    - run: npm ci
+    
+    - run: npm run build mothers-service
+  
+  Push_image_to_Docker_Hub:
+    needs: Build_service
+    runs-on: ubuntu-latest
+    steps:
+    # Login to docker hub
+    - uses: actions/checkout@v4
+    - name: Login to Docker Hub
+      uses: docker/login-action@v4.8.0
+      with:
+        username: ${{ secrets.DOCKER_HUB_USERNAME }}
+        password: ${{ secrets.DOCKER_HUB_TOKEN }}
+
+    # Push image to docker hub
+    - name: Push image to docker hub
+      uses: docker/build-push-action@v7
+      with:
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        # Path to docker file
+        context: .
+        file: ./apps/mothers-service/Dockerfile
+        push: true
+        tags: dinhhoanghai/mother-service:v${{ github.run_number }}
+    
+  Deploy_to_Amazon_EC2:
+    # Chờ tới khi build và push lên docker hub xong mới deploy
+    needs: Push_image_to_Docker_Hub
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_PRIVATE_KEY }}
+          script: |
+            kubectl set image deployments/mother-service mother-service=dinhhoanghai/mother-service:v${{ github.run_number }}
